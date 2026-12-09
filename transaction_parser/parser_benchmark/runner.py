@@ -187,7 +187,7 @@ class BenchmarkRunner:
             document_data=file_content,
             file_doc_name=file_name,
             company=self.dataset.company,
-        )
+        )[0]
         self.log.ai_parse_time = flt(default_timer() - start, self.precision)
 
         usage = parser.ai_response.get("usage", {})
@@ -221,7 +221,7 @@ class BenchmarkRunner:
             document_data=file_contents[0],
             file_doc_name=file_docs[0].name,
             company=self.dataset.company,
-        )
+        )[0]
 
         usage = parser.ai_response.get("usage", {})
         total_prompt += usage.get("prompt_tokens", 0)
@@ -246,7 +246,7 @@ class BenchmarkRunner:
                 document_data=file_content,
                 file_doc_name=file_docs[i].name,
                 company=self.dataset.company,
-            )
+            )[0]
 
             usage = parser.ai_response.get("usage", {})
             total_prompt += usage.get("prompt_tokens", 0)

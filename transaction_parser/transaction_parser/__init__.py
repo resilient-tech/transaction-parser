@@ -13,6 +13,8 @@ TRANSACTION_MAP = {
     "Expense": "Purchase Invoice",
 }
 
+DOCUMENT_SAVEPOINT = "transaction_parser_document"
+
 
 @frappe.whitelist()
 def parse(transaction, country, file_url, ai_model=None, page_limit=None, company=None):
@@ -83,57 +85,66 @@ def _parse(
             files.append(file)
 
         controller = get_controller(country, transaction)(party=party, company=company)
-        doc = controller.generate(files, ai_model, page_limit)
+        documents = controller.parse(files, ai_model, page_limit)
 
-        filenames = (
-            ", ".join([f.file_name for f in files])
-            if len(files) > 1
-            else files[0].file_name
-        )
-        notification = {
-            "document_type": TRANSACTION_MAP[transaction],
-            "document_name": doc.name,
-            "subject": _("{0} {1} generated from {2}").format(
+    except Exception as e:
+        handle_error(e, transaction, file_urls, file, user)
+        return
+
+    filenames = (
+        ", ".join([f.file_name for f in files])
+        if len(files) > 1
+        else files[0].file_name
+    )
+
+    for data in documents:
+        frappe.flags.skip_duplicate_error = False
+        frappe.db.savepoint(DOCUMENT_SAVEPOINT)
+
+        try:
+            doc = controller.create_document(data)
+
+        except Exception as e:
+            frappe.db.rollback(save_point=DOCUMENT_SAVEPOINT)
+            handle_error(e, transaction, file_urls, file, user)
+            continue
+
+        enqueue_notification(
+            document_type=TRANSACTION_MAP[transaction],
+            document_name=doc.name,
+            subject=_("{0} {1} generated from {2}").format(
                 _(TRANSACTION_MAP[transaction]),
                 doc.name,
                 filenames,
             ),
-        }
-
-    except Exception as e:
-        notification = None
-
-        if (
-            isinstance(e, frappe.DuplicateEntryError)
-            and frappe.flags.skip_duplicate_error
-        ):
-            notification = {
-                "document_type": "File",
-                "document_name": file.name if file else None,
-                "subject": _("Duplicate entry found for {0}").format(file_urls),
-                "message": str(e),
-            }
-            return
-
-        error_log = frappe.log_error(
-            "Transaction Parser API Error",
-            reference_doctype="File",
-            reference_name=(file.name if file else None),
         )
-        message = _("Failed to generate {0} from {1}").format(_(transaction), file_urls)
 
-        notification = {
-            "document_type": error_log.doctype,
-            "document_name": error_log.name,
-            "subject": message,
-            "message": str(e),
-        }
 
-        email_failure(user, message, str(e), file_urls)
+def handle_error(e, transaction, file_urls, file, user):
+    if isinstance(e, frappe.DuplicateEntryError) and frappe.flags.skip_duplicate_error:
+        enqueue_notification(
+            document_type="File",
+            document_name=file.name if file else None,
+            subject=_("Duplicate entry found for {0}").format(file_urls),
+            message=str(e),
+        )
+        return
 
-    finally:
-        if notification:
-            enqueue_notification(**notification)
+    error_log = frappe.log_error(
+        "Transaction Parser API Error",
+        reference_doctype="File",
+        reference_name=(file.name if file else None),
+    )
+    message = _("Failed to generate {0} from {1}").format(_(transaction), file_urls)
+
+    enqueue_notification(
+        document_type=error_log.doctype,
+        document_name=error_log.name,
+        subject=message,
+        message=str(e),
+    )
+
+    email_failure(user, message, str(e), file_urls)
 
 
 def email_failure(user, subject, error_message, file_url):
