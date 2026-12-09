@@ -32,12 +32,12 @@ class Transaction:
         self.party = party
         self.company = company
 
-    def generate(
+    def parse(
         self,
         files: list,
         ai_model: str | None = None,
         page_limit: int | None = None,
-    ):
+    ) -> list[dict]:
         if not files:
             frappe.throw(
                 msg=_("Please attach at least one file to parse"),
@@ -48,12 +48,16 @@ class Transaction:
 
         self.files = files
         self.ai_model = ai_model
-        self.data = self._parse_file_content(ai_model, page_limit)
+        documents = self._parse_file_content(ai_model, page_limit)
 
-        return self.create_document()
+        if not documents:
+            frappe.throw(_("No document found in the attached files"))
 
-    def create_document(self):
+        return documents
+
+    def create_document(self, data: dict):
         """Create, populate, and insert the transaction document."""
+        self.data = data
         self.doc = frappe.get_doc({"doctype": self.DOCTYPE})
         self.doc.is_created_by_transaction_parser = 1
 
@@ -89,7 +93,7 @@ class Transaction:
 
     def _parse_file_content(
         self, ai_model: str | None = None, page_limit: int | None = None
-    ) -> dict:
+    ) -> list[dict]:
         if len(self.files) > 1:
             return self._parse_multiple_files(ai_model, page_limit)
 
@@ -100,7 +104,7 @@ class Transaction:
         file,
         ai_model: str | None = None,
         page_limit: int | None = None,
-    ) -> dict:
+    ) -> list[dict]:
         content = FileProcessor().get_content(file, page_limit)
         schema = self.get_schema()
 
@@ -114,22 +118,44 @@ class Transaction:
 
     def _parse_multiple_files(
         self, ai_model: str | None = None, page_limit: int | None = None
-    ) -> dict:
-        response = self._parse_single_file(self.files[0], ai_model, page_limit)
-        merger = ResponseMerger(
-            response,
-            schema=self.get_schema(),
-            match_keys=self.get_match_keys(),
-        )
+    ) -> list[dict]:
+        mergers = [
+            ResponseMerger(
+                document,
+                schema=self.get_schema(),
+                match_keys=self.get_match_keys(),
+            )
+            for document in self._parse_single_file(self.files[0], ai_model, page_limit)
+        ]
 
         for file in self.files[1:]:
-            if merger.is_complete():
+            if all(merger.is_complete() for merger in mergers):
                 break
 
-            new_response = self._parse_single_file(file, ai_model, page_limit)
-            merger.merge(new_response)
+            new_documents = self._parse_single_file(file, ai_model, page_limit)
+            for merger, document in self._match_documents(mergers, new_documents):
+                merger.merge(document)
 
-        return merger.response
+        return [merger.response for merger in mergers]
+
+    @staticmethod
+    def _match_documents(
+        mergers: list[ResponseMerger], documents: list[dict]
+    ) -> list[tuple[ResponseMerger, dict]]:
+        if len(mergers) == 1 and len(documents) == 1:
+            return [(mergers[0], documents[0])]
+
+        documents_by_number = {
+            document.document_number: document
+            for document in documents
+            if document.document_number
+        }
+
+        return [
+            (merger, documents_by_number[merger.response.document_number])
+            for merger in mergers
+            if merger.response.document_number in documents_by_number
+        ]
 
     ###################################
     ########## Output Schema ##########
@@ -328,9 +354,16 @@ class Transaction:
 
     def _attach_file(self) -> None:
         for file_doc in self.files:
+            if file_doc.flags.attached_by_transaction_parser:
+                file_doc.create_attachment_copy(
+                    self.DOCTYPE, self.doc.name, ignore_permissions=True
+                )
+                continue
+
             file_doc.attached_to_doctype = self.DOCTYPE
             file_doc.attached_to_name = self.doc.name
             file_doc.save()
+            file_doc.flags.attached_by_transaction_parser = True
 
     def set_exchange_rate(self, from_currency, date, args):
         company_currency = erpnext.get_company_currency(self.doc.company)

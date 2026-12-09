@@ -38,14 +38,24 @@ class AIParser:
         document_data: str,
         file_doc_name: str | None = None,
         company: str | None = None,
-    ) -> dict:
+    ) -> list[dict]:
         messages = self._build_messages(
-            document_type, document_schema, document_data, company
+            document_type, {"documents": [document_schema]}, document_data, company
         )
         self.ai_response = self.send_message(
             messages=messages, file_doc_name=file_doc_name
         )
-        return self.get_content(self.ai_response)
+        return self.get_documents(self.get_content(self.ai_response))
+
+    @staticmethod
+    def get_documents(content: dict | list) -> list[dict]:
+        if isinstance(content, list):
+            return content
+
+        if isinstance(content.get("documents"), list):
+            return content["documents"]
+
+        return [content]
 
     def _build_messages(
         self,

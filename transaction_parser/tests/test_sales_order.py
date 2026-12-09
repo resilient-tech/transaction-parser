@@ -121,6 +121,7 @@ class TestSalesOrder(FrappeTestCase):
         file_mock.name = "test_po_document.pdf"
         file_mock.file_name = "test_po_document.pdf"
         file_mock.file_type = "PDF"
+        file_mock.flags = frappe._dict()
 
         cls.files_mock = [file_mock]
 
@@ -371,13 +372,13 @@ class TestSalesOrder(FrappeTestCase):
 
         # Mock AI parser
         mock_ai_parser_instance = Mock()
-        mock_ai_parser_instance.parse.return_value = self.sample_data
+        mock_ai_parser_instance.parse.return_value = [self.sample_data]
         mock_ai_parser.return_value = mock_ai_parser_instance
 
         controller = SalesOrder(company="_Test Company", party="_Test TP Customer")
 
         # Mock set_missing_values to avoid complex calculations
-        doc = controller.generate(self.files_mock)
+        doc = controller.create_document(controller.parse(self.files_mock)[0])
 
         self.assertIsNotNone(doc)
         self.assertEqual(doc.doctype, "Sales Order")

@@ -56,7 +56,8 @@ This {input_doc_type} is received by the following company:
 {role_hint}
 """
 
-    return f"""Generate {document_type} for the given {input_doc_type} according to above JSON schema.{company_context}
+    return f"""Generate {document_type} for the given {input_doc_type} according to above JSON schema.
+The document data may contain multiple {input_doc_type}s. Return one entry in `documents` for each {input_doc_type} (identified by its document number). Never merge separate {input_doc_type}s into one entry.{company_context}
 Document data is given below:
 {document_data}"""
 
