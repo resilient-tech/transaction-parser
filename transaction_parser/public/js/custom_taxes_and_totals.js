@@ -6,5 +6,5 @@ prototype.apply_pricing_rule_on_item = function (item) {
 		return;
 	}
 
-	return apply_pricing_rule_on_item.call(this, arguments);
+	return apply_pricing_rule_on_item.call(this, item);
 };
