@@ -210,4 +210,4 @@ ImportError: libGL.so.1: cannot open shared object file: No such file or directo
 
 ## License
 
-[GNU General Public License (v3)](https://github.com/resilient-tech/transaction-parser/blob/version-15/license.txt)
+[GNU General Public License (v3)](https://github.com/resilient-tech/transaction-parser/blob/version-16/license.txt)
