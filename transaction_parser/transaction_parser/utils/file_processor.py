@@ -74,7 +74,8 @@ class FileProcessor:
         """
         Process CSV and Excel files.
         """
-        file_content = doc.get_content()
+        # other encodings stay bytes, decode_csv_content picks cp1252 over windows-1250
+        file_content = doc.get_content(encodings=("utf-8-sig",))
 
         if doc.file_type not in ("CSV", "XLSX", "XLS"):
             frappe.throw(

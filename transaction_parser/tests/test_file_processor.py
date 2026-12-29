@@ -70,3 +70,24 @@ class TestFileProcessor(FrappeTestCase):
         content = FileProcessor().process_spreadsheet(doc)
         self.assertIn("ITEM-001", content)
         self.assertIn("Total rows: 3", content)
+
+    def test_process_spreadsheet_decodes_csv(self):
+        for encoding in ("utf-8", "utf-8-sig", "cp1252"):
+            with self.subTest(encoding=encoding):
+                file = frappe.get_doc(
+                    {
+                        "doctype": "File",
+                        "file_name": f"orders_{encoding}.csv",
+                        "content": "Artikel,Menge,Preis\nCafetière à piston,5,10".encode(
+                            encoding
+                        ),
+                        "is_private": 1,
+                    }
+                ).insert()
+                self.addCleanup(file.delete)
+
+                content = FileProcessor().process_spreadsheet(
+                    frappe.get_doc("File", file.name)
+                )
+                self.assertIn("Columns: Artikel | Menge | Preis", content)
+                self.assertIn("Cafetière à piston", content)
