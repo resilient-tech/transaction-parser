@@ -11,7 +11,9 @@ erpnext.TransactionController = class CustomTransactionController extends erpnex
 			customer_item_code: row.customer_item_code,
 		};
 
-		await super.item_code(doc, cdt, cdn);
+		super.item_code(doc, cdt, cdn);
+		// v16 item_code returns no promise
+		await frappe.after_ajax();
 
 		for (let key in old_values) {
 			frappe.model.set_value(cdt, cdn, key, old_values[key]);
